@@ -1,1 +1,124 @@
-<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Image Processor</title><script src="https://cdn.tailwindcss.com"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/axios/1.6.0/axios.min.js"></script></head><body class="bg-gradient-to-br from-blue-50 to-indigo-100"><div class="container mx-auto px-4 py-12"><div class="text-center mb-12"><h1 class="text-4xl font-bold text-gray-800 mb-2">🖼️ Image Processor</h1><p class="text-gray-600">Upload and optimize images</p></div><div class="max-w-2xl mx-auto"><div class="bg-white rounded-lg shadow-lg p-8"><div class="mb-6"><label class="block border-2 border-dashed border-indigo-300 rounded-lg p-8 text-center cursor-pointer"><div class="text-6xl mb-4">📸</div><p class="text-lg font-semibold text-gray-700">Click to upload image</p><input id="file" type="file" accept="image/*" class="hidden"></label></div><button onclick="upload()" class="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700">Upload & Process</button><div id="jobs" class="mt-8 space-y-2"></div></div></div></div><script>const API='https://image-processor-worker.onrender.com';let userId=localStorage.getItem('u');if(!userId){userId='u_'+Date.now();localStorage.setItem('u',userId)}setInterval(()=>{axios.get(API+'/api/jobs/'+userId).then(r=>{let h='';(r.data.jobs||[]).forEach(j=>{h+='<div class="p-4 border rounded"><p class="font-semibold">'+j.filename+'</p><p class="text-sm text-gray-600">'+j.status+'</p></div>'});document.getElementById('jobs').innerHTML=h})},3000);function upload(){let f=document.getElementById('file').files[0];if(!f)return;let fd=new FormData();fd.append('file',f);fd.append('userId',userId);axios.post(API+'/api/upload',fd).then(r=>{alert('Uploaded! ID: '+r.data.jobId);document.getElementById('file').value=''}).catch(e=>alert('Error: '+e.message))}</script></body></html>
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>Image Processor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/axios/1.6.0/axios.min.js"></script>
+  </head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100">
+<div class="container mx-auto px-4 py-12">
+<div class="text-center mb-12">
+<h1 class="text-4xl font-bold text-gray-800 mb-2">🖼️ Image Processor</h1>h1>
+<p class="text-gray-600">Upload and optimize images</p>p>
+</div>div>
+<div class="max-w-2xl mx-auto">
+<div class="bg-white rounded-lg shadow-lg p-8">
+<div id="status" class="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+<p class="text-blue-800 text-sm"><strong>Status:</strong>strong> <span id="status-text">Checking backend connection...</span>span></p>p>
+</div>div>
+<div class="mb-6">
+<label class="block border-2 border-dashed border-indigo-300 rounded-lg p-8 text-center cursor-pointer hover:border-indigo-500">
+<div class="text-6xl mb-4">📸</div>div>
+<p class="text-lg font-semibold text-gray-700">Click to upload image</p>p>
+<input id="file" type="file" accept="image/*" class="hidden">
+</label>label>
+</div>div>
+<button onclick="upload()" class="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 disabled:opacity-50" id="btn">Upload & Process</button>button>
+<div id="jobs" class="mt-8 space-y-2"></div>div>
+<div id="error" class="mt-4 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm" style="display:none;"></div>div>
+</div>div>
+</div>div>
+</div>div>
+<script>
+  const API='https://image-processor-worker.onrender.com';
+  let userId=localStorage.getItem('u');
+  if(!userId){userId='u_'+Date.now();localStorage.setItem('u',userId)}
+
+  async function checkBackend() {
+      try {
+            const res = await axios.get(API + '/health', {timeout: 5000});
+            document.getElementById('status-text').innerHTML = '✅ Backend Connected';
+            document.getElementById('status').className = 'mb-4 p-4 bg-green-50 border border-green-200 rounded-lg';
+            document.getElementById('btn').disabled = false;
+      } catch(e) {
+            document.getElementById('status-text').innerHTML = '❌ Backend Offline - Using Demo Mode';
+            document.getElementById('status').className = 'mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg';
+            console.warn('Backend unavailable:', e.message);
+      }
+  }
+
+  checkBackend();
+  setInterval(checkBackend, 10000);
+
+  async function loadJobs() {
+      try {
+            const res = await axios.get(API + '/api/jobs/' + userId, {timeout: 5000});
+            const jobs = res.data.jobs || [];
+            let h = '';
+            jobs.forEach(j => {
+                    h += '<div class="p-4 border rounded"><p class="font-semibold text-gray-800">' +
+                              j.filename + '</p><p class="text-sm text-gray-600">Status: ' + j.status +
+                              '</p><p class="text-xs text-gray-500 mt-1">' + new Date(j.processingAt).toLocaleString() + '</p></div>';
+            });
+            if(h) document.getElementById('jobs').innerHTML = h;
+      } catch(e) {
+            console.error('Error loading jobs:', e.message);
+      }
+  }
+
+  loadJobs();
+  setInterval(loadJobs, 5000);
+
+  async function upload() {
+      const f = document.getElementById('file').files[0];
+      if(!f) {
+            showError('Please select an image');
+            return;
+      }
+
+      if(!f.type.startsWith('image/')) {
+            showError('Please select a valid image');
+            return;
+      }
+
+      const fd = new FormData();
+      fd.append('file', f);
+      fd.append('userId', userId);
+
+      const btn = document.getElementById('btn');
+      btn.disabled = true;
+      btn.textContent = 'Uploading...';
+
+      try {
+            const res = await axios.post(API + '/api/upload', fd, {timeout: 30000});
+            alert('✅ Uploaded! Job ID: ' + res.data.jobId);
+            document.getElementById('file').value = '';
+            loadJobs();
+      } catch(e) {
+            showError('Upload failed: ' + (e.response?.data?.error || e.message));
+      } finally {
+            btn.disabled = false;
+            btn.textContent = 'Upload & Process';
+      }
+  }
+
+  function showError(msg) {
+      const err = document.getElementById('error');
+      err.textContent = msg;
+      err.style.display = 'block';
+      setTimeout(() => { err.style.display = 'none'; }, 5000);
+  }
+
+  document.getElementById('file').addEventListener('change', function(e) {
+      if(e.target.files[0]) {
+            document.getElementById('error').style.display = 'none';
+      }
+  });
+</script>
+</body>body>
+</html>
+</script></title>
+  </head>
+</html>
